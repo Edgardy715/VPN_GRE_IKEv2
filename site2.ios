@@ -1,0 +1,67 @@
+configure terminal
+hostname Site2
+
+interface GigabitEthernet0/0
+ description Conexion Hacia ISP
+ ip address 198.51.100.1 255.255.255.252
+ no shutdown
+exit
+
+interface GigabitEthernet0/1
+ description Conexion Hacia LAN SITE2
+ ip address 10.2.2.1 255.255.255.0
+ no shutdown
+exit
+
+ip route 0.0.0.0 0.0.0.0 198.51.100.2
+
+! --- Fase 1: IKEv2 ---
+crypto ikev2 proposal PROP_IKEV2
+ encryption aes-cbc-256
+ integrity sha256
+ group 14
+exit
+
+crypto ikev2 policy POL_IKEV2
+ proposal PROP_IKEV2
+exit
+
+crypto ikev2 keyring LLAVERO
+ peer SITE1
+  address 192.0.2.1
+  pre-shared-key claveSecreta123
+ exit
+exit
+
+crypto ikev2 profile PERFIL_IKE
+ match identity remote address 192.0.2.1 255.255.255.255
+ identity local address 198.51.100.1
+ authentication remote pre-share
+ authentication local pre-share
+ keyring local LLAVERO
+exit
+
+! --- Fase 2: IPSec (Modo transporte para GRE) ---
+crypto ipsec transform-set TS esp-aes 256 esp-sha256-hmac
+ mode transport
+exit
+
+crypto ipsec profile PERFIL_IPSEC
+ set transform-set TS
+ set ikev2-profile PERFIL_IKE
+exit
+
+! --- Interfaz GRE sobre IPSec ---
+interface Tunnel0
+ description Tunnel GRE IKEv2 Hacia SITE1
+ ip address 172.16.1.2 255.255.255.0
+ ip ospf 1 area 0
+ tunnel source GigabitEthernet0/0
+ tunnel destination 192.0.2.1
+ tunnel protection ipsec profile PERFIL_IPSEC
+exit
+
+! --- OSPF ---
+router ospf 1
+end
+write memory
